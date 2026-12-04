@@ -1,0 +1,16 @@
+{
+  "name": "kokedama",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node -e \"require('fs').copyFileSync('days/kokedama/loading.js','dist/loading.js')\""
+  },
+  "dependencies": {
+    "mediabunny": "1.66.5",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.1"
+  }
+}

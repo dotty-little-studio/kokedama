@@ -1,17 +1,116 @@
-# kokedama（苔玉）
+# Dotty Daily 01 / Kokedama（苔玉）
 
 [English](README.md) | 日本語
 
-吊るした苔玉に、もみじを一本。葉に残った雨の粒がすべり、下の粒とひとつになって苔に落ちる。マウスや指で触れると枝が揺れる。
+<img src="media/preview.gif" alt="吊るした苔玉ともみじ。触れると揺れ、葉が散る" width="400">
 
-https://dotty-little-studio.github.io/kokedama/
+**[作品を開く →](https://dotty-little-studio.github.io/kokedama/)** ・ マウスでも指でも触れる ・ WebGPU（使えないときは WebGL）
 
-three.js r187（WebGPU / TSL）で作った。WebGPU が使えない環境では WebGL で動く。
+薄暗い部屋に、紐で吊るした苔玉がある。苔玉からはもみじが一本伸びていて、葉は赤く色づいている。窓の細いすき間から日の光がひと筋入り、その中をほこりが漂う。葉には雨の粒がまだ残っている。枝が揺れると、粒が葉の上をすべって下の粒とひとつになり、苔に落ちる。苔は水を吸い、落ちた所が濡れて暗くなる。苔玉をつかむと紐ごと揺れ、葉をなでると葉がそよぎ、なかには落ちる葉もある。苔も、もみじも、部屋もその光も、すべてコードで作っている。
+
+## 遊び方
+
+- **苔玉をつかむ**（押したままドラッグする）と、紐ごと揺れる。強く揺すると葉が落ちる。
+- **葉をなでる**と、葉がそよぐ。何度もなでるか、葉を押すと、その葉が落ちる。落ちていく葉は、空中でかき混ぜられる。
+- 触らなければ、ひとりでに進む。最初の2分間に、粒が合わさって落ちることが3回（5.8 秒、40.4 秒、81.7 秒から）、苔に着地することが7回ある。
+- **S** キーで今の絵を PNG で保存する。**R** キーで1ループを MP4 に書き出す（ブラウザの中で書き出す）。
+
+### URL のオプション
+
+| オプション | すること |
+| --- | --- |
+| `?set={"demo":1}` | 台本の指が、4.1 秒と 11.8 秒に植物に触れる（プレビューの動き）。 |
+| `?t=5` | 5 秒の絵で止める。 |
+| `?size=1080x1080` | 決まった大きさで、ピクセル比 1 で描く（静止画と録画用）。 |
+| `?webgl` | WebGL で描く。 |
+| `?dpr=1` | ピクセル比を決める（既定は画面のピクセル比で、上限 1.5）。 |
+| `?orbit` | カメラを自由に動かす（ドラッグで回る）。 |
+| `?loader=3` | 読み込み中の画面（糸の先で揺れるもみじの葉1枚）を、最低3秒は見せる。 |
+
+## 仕様
+
+| | |
+| --- | --- |
+| 描画 | three.js r187 の `WebGPURenderer`。シェーダーは TSL で書いている。WebGPU が使えないときは WebGL 2 で描く。 |
+| ループ | 揺れ・光・空気は 10 秒ごとにくり返す。水と落ち葉は巻き戻らない時計で進むが、それも時刻だけで決まる。どの時刻に、どの順で飛んでも、同じ時刻には同じ絵になる。動画は 20 秒・30 fps。 |
+| 重力 | 一つの値 3.96 m/s²。苔玉が揺れる速さから決めて、小さな模型がもっともらしい速さで動くようにした（Froude の相似則で、時間は実物の 0.635 倍）。 |
+| 1コマの時間 | 中央値 4.2 ms、90パーセンタイル 5.8 ms（1280 × 800、ピクセル比 1、葉が9枚舞っている最中に測った）。 |
+| 最初の絵まで | 1.2〜1.3 秒。 |
+| 読み込む量 | 圧縮前で約 1.5 MB。ほとんどが three.js。 |
+
+## 仕組み
+
+### 葉の上の水
+
+- ぶら下がる粒の形は、表面張力と重さのつり合い（Young–Laplace）で決まる形にしている。測る道具で確かめると、輪郭のずれは 0.5 px 以内。
+- 粒は、重さが接触線の支える力より小さいあいだ、その場にとどまる（Furmidge の式）。葉が傾くと、葉に沿った重さの分が増え、支える力を超えるとすべり出す。イロハモミジの接触角は Wang ほかの値（葉の表で 82°）を使った。
+- 触れた粒は必ずひとつになる。触らないときの2分間を 1/60 秒ごとに調べ、重なったまま残る組がないことを確かめた。
+- 仮想のシャッターは 180° 開く（30 fps で 1/60 秒）。落ちる粒は、シャッターが開いているあいだに通った所をすべて重ねて描くので、光の筋に見える。測ると、落ちる粒の加速は 0.95 g（残りは空気の抵抗）。
+- 苔に落ちた粒は苔に吸われ、その所は濡れて暗いまま残る。苔の塊の観察（Pan ほか、Nature Plants 2016）にならった。
+
+### 苔
+
+- 苔の茎は細かい形で作っている。茎1本ごとに、塊からどれだけ出ているかで受ける日の光を分ける。mrdoob の 05 Moss にならった。
+- 1画素より細かい茎は、その下の面に光を平均して描く。ざらついた土と苔の丸い先を1枚のタイルに入れ、スマホの1画素に何粒も入るときは、ミップマップがそれを平均する。
+
+### もみじ
+
+- 葉は葉柄から作る。葉身は葉柄のまわりに広がり、ふちにはギザギザのある裂片がある。葉を透ける光と、葉の表と裏の違いは、本物のイロハモミジの写真と見比べて合わせた（写真は Marco Mussita、iNaturalist、CC BY 4.0。見比べに使っただけで、このリポには入れていない）。
+- 葉は、揺すられたりなでられたりすると枝から離れ、部屋の中を落ちていく。落ちる時刻はばらしてあり、どのシードでも、葉が散りきるまでおよそ2分になる。
+
+### 紐
+
+- 紐の上の結び目は動かない。苔玉はその下で揺れ、紐のまわりにねじれる。揺れは減衰する振り子の式をそのまま解いているので、押してからどれだけ時間がたっても、その時刻の形がすぐ分かる。
+
+### 部屋と光
+
+- 窓の細いすき間から、日の光が植物に直接当たる。もっと左の広い開口は、窓のわきの漆喰を照らす。直接の光、焼いた光、漆喰から出ていく光は、すべて同じ開口の形から計算している。
+- 部屋の中で跳ね返る光は、ページを開いたときに Web Worker で焼く。mrdoob の 19 Erosion の `bake.js` をもとにした。部屋をあらく写した形から出ていく光を集め、跳ね返るたびにその面の色で染める。直接の日の光だけは毎コマその場で描き、影のマップで影を付ける。
+- 光の筋の中のほこりは、窓の光をレンズの方へ散らす。mrdoob の 19 Erosion と 16 Spore にならった。
+
+## 手元で動かす
+
+```sh
+npm install
+npm run dev     # http://localhost:5173/
+npm run build   # dist/ に書き出す
+```
+
+リポの直下にあるサイト（`index.html`、`loading.js`、`assets/`）は `dist/` を写したもので、GitHub Pages で公開している。
+
+## リポの中身
+
+```
+days/kokedama/    作品: main.js（場面）、moss.js・wet-moss.js・surface-grain.js（苔）、
+                  maple.js・leaf-touch.js・leaf-fall.js（もみじ）、hanger.js（紐と揺れ）、
+                  dew.js と water-*.js（葉の上の粒）、room-*.js と window-*.js（光）、
+                  loading.js（読み込み中の画面）
+shared/           Dotty Daily の作品で共通の部品: 時計とループの道具、シード付きの乱数、録画、
+                  water/（動く面の上の水の粒。この作品のために作ったもの）
+index.html, loading.js, assets/   組んだあとのサイト
+licenses/         ほかの人のコードのライセンス本文
+media/            プレビューの GIF
+```
+
+## 作った人
+
+どってぃ（[@dotty_yoso_neko](https://x.com/dotty_yoso_neko)）。下絵は GPT Image 2 で描き、その絵をもとに GPT-6.2 Astra がコードを書いた。指示と確認は Claude Code で行った。
 
 ## クレジット
 
-- 光、葉と苔の素材: mrdoob「Codevember 2026」（05 Moss、16 Spore、17 Kelp、19 Erosion）をもとにした。MIT — https://github.com/mrdoob/codevember-2026 ・表示: `Erosion-LICENSE.txt`
-- 水の粒の見た目: Adam Chernick「Codevember 2026」（14 Tension、20 Cocoon）をもとにした。MIT — https://github.com/acher249/codevember-2026 ・表示: `Codevember-acher249-LICENSE.txt`
+- 光、葉と苔の素材: mrdoob「Codevember 2026」（05 Moss、16 Spore、17 Kelp、19 Erosion）をもとにした。MIT — https://github.com/mrdoob/codevember-2026 ・ [`licenses/Erosion-LICENSE.txt`](licenses/Erosion-LICENSE.txt)
+- 水の粒の見た目: Adam Chernick「Codevember 2026」（14 Tension、20 Cocoon）をもとにした。MIT — https://github.com/acher249/codevember-2026 ・ [`licenses/Codevember-acher249-LICENSE.txt`](licenses/Codevember-acher249-LICENSE.txt)
 - 時計から絵を決めるループの作り方: akella の考え方にならった — https://github.com/akella/codevember-2026
-- three.js、MIT — https://github.com/mrdoob/three.js ・表示: `three-LICENSE.txt`
-- Mediabunny（ブラウザの中での録画、R キー）、MPL-2.0 — 手を加えずに使っている。ソースは https://github.com/Vanilagy/mediabunny ・表示: `mediabunny-LICENSE.txt`
+- three.js、MIT — https://github.com/mrdoob/three.js ・ [`licenses/three-LICENSE.txt`](licenses/three-LICENSE.txt)
+- Mediabunny（ブラウザの中での録画、R キー）、MPL-2.0、手を加えずに使っている — https://github.com/Vanilagy/mediabunny ・ [`licenses/mediabunny-LICENSE.txt`](licenses/mediabunny-LICENSE.txt)
+
+## 出典
+
+- 粒がすべり出す条件: C. G. L. Furmidge, J. Colloid Sci. 17 (1962) — https://doi.org/10.1016/0095-8522(62)90011-9
+- イロハモミジの葉の接触角: Wang ほか, Water 15 (2023) — https://doi.org/10.3390/w15122152
+- 苔の塊が水を吸う様子: Pan ほか, Nature Plants (2016)
+- 苔の塊が水を捕らえるしくみ — https://doi.org/10.1093/jxb/erac004
+
+## ライセンス
+
+MIT（[LICENSE](LICENSE)）。ほかの人のコードをもとにした部分は、上に書いたそれぞれのライセンスに従う。
