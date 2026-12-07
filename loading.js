@@ -74,7 +74,7 @@
   const fail = () => {
     if (failed || window.__art?.ready) return;
     failed = true;
-    text.textContent = '表示できませんでした';
+    text.textContent = 'Could not load';
     for (const a of el.getAnimations({ subtree: true })) a.pause();
   };
   addEventListener('error', fail);

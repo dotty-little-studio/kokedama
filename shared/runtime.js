@@ -34,7 +34,7 @@ async function makeRenderer(canvas, forceWebGL) {
   };
   if (forceWebGL) return tryInit(true);
   try { return await tryInit(false); }
-  catch (e) { console.warn('WebGPU を始められなかったので WebGL に切り替える', e); return tryInit(true); }
+  catch (e) { console.warn('WebGPU could not start; falling back to WebGL', e); return tryInit(true); }
 }
 
 export async function run(sketch, { loop = 10, fps = 30, background = '#000', seed = 1 } = {}) {
@@ -51,7 +51,7 @@ export async function run(sketch, { loop = 10, fps = 30, background = '#000', se
   // 見て触るときはピクセル比を 1.5 までにする（2 だと画素が 1.8 倍になり、スマホで重い）。撮影・録画は ?size で 1
   renderer.setPixelRatio(Number(params.get('dpr') ?? (size ? 1 : Math.min(devicePixelRatio, 1.5))));
   const backend = renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl';
-  renderer.onDeviceLost = (info) => pushError(`GPU を失った: ${info?.message ?? ''}`);
+  renderer.onDeviceLost = (info) => pushError(`GPU device lost: ${info?.message ?? ''}`);
 
   const uLoop = uniform(0); // ループの位相 0〜1。シェーダーの時計はこれだけを使う
   const random = mulberry32(Number(params.get('seed') ?? set.seed ?? seed));
@@ -158,7 +158,7 @@ export async function run(sketch, { loop = 10, fps = 30, background = '#000', se
       download(URL.createObjectURL(new Blob([buf], { type: 'video/mp4' })), `loop-${ctx.width}x${ctx.height}.mp4`);
     }
     if (k === 'c' && controls) {
-      if (e.shiftKey) { localStorage.removeItem(viewKey); console.log('構図を戻した（再読み込みで反映）'); return; }
+      if (e.shiftKey) { localStorage.removeItem(viewKey); console.log('View reset (reload to apply)'); return; }
       const r = (v) => v.toArray().map((n) => Math.round(n * 1000) / 1000);
       const view = { position: r(art.camera.position), target: r(controls.target) };
       localStorage.setItem(viewKey, JSON.stringify(view));
