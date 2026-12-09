@@ -46,7 +46,7 @@ A *kokedama* (苔玉, "moss ball") hangs on a cord in a dim room, with one maple
 - A drop stays put while its weight is less than the contact line can hold (Furmidge). As the leaf tilts, the share of its weight along the leaf grows, and when it wins, the drop slides. Contact angles for Japanese maple are from Wang et al. (82° on the upper surface).
 - Drops that touch always merge. Two minutes of the untouched piece were checked every 1/60 s: no pair ever stays overlapping.
 - The virtual shutter is open 180° (1/60 s at 30 fps), so a falling drop is drawn as everything it passed through while the shutter was open: a streak of light. Measured, a falling drop accelerates at 0.95 g, the rest lost to air.
-- When a drop lands on the moss, the moss takes it in and the spot stays dark and wet, after observations of moss cushions (Pan et al., Nature Plants 2016).
+- When a drop lands on the moss, the moss takes it in and the spot stays dark and wet, after observations of drops landing on moss (Pan et al. 2016; Roth-Nebelsick et al. 2022).
 
 ### The moss
 
@@ -108,8 +108,8 @@ Dotty ([@dotty_yoso_neko](https://x.com/dotty_yoso_neko)). The concept art was d
 
 - Sliding onset: C. G. L. Furmidge, J. Colloid Sci. 17 (1962) — https://doi.org/10.1016/0095-8522(62)90011-9
 - Contact angles of Japanese maple leaves: Wang et al., Water 15 (2023) — https://doi.org/10.3390/w15122152
-- How a moss cushion takes up water: Pan et al., Nature Plants (2016)
-- Water capture by moss cushions — https://doi.org/10.1093/jxb/erac004
+- Water collection by moss: Pan et al., "The upside-down water collection system of *Syntrichia caninervis*", Nature Plants 2, 16076 (2016) — https://doi.org/10.1038/nplants.2016.76
+- Raindrop impact on plants, including moss: Roth-Nebelsick et al., "When rain collides with plants — patterns and forces of drop impact and how leaves respond to them", J. Exp. Bot. 73 (2022) 1155–1175 — https://doi.org/10.1093/jxb/erac004
 
 ## License
 

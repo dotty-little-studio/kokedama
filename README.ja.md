@@ -47,7 +47,7 @@
 - 水滴は、重力が接触線のピン止め力を下回る間は静止します（Furmidge の式）。葉が傾いて葉に沿った重力成分が上回ると、すべり始めます。接触角はイロハモミジの実測値（Wang ら、葉の表面で82°）を使用しています。
 - 接触した水滴は必ず合体します。操作なしの2分間を1/60秒ごとに検査し、重なったまま残る組がないことを確認しています。
 - 仮想シャッターの開角度は180°（30fps で1/60秒）です。落下中の水滴はシャッターが開いている間の軌跡を重ねて描画するため、光の筋として見えます。落下の加速度は実測で0.95g（残りは空気抵抗）です。
-- 苔に着地した水滴は吸収され、その部分は濡れて暗くなります。苔の群落の観察（Pan ら、Nature Plants 2016）を参考にしています。
+- 苔に着地した水滴は吸収され、その部分は濡れて暗くなります。苔に水滴が落ちる様子の観察（Pan ら 2016、Roth-Nebelsick ら 2022）を参考にしています。
 
 ### 苔
 
@@ -108,8 +108,8 @@ Dotty（[@dotty_yoso_neko](https://x.com/dotty_yoso_neko)）。コンセプト�
 
 - 水滴がすべり始める条件：C. G. L. Furmidge, J. Colloid Sci. 17 (1962) — https://doi.org/10.1016/0095-8522(62)90011-9
 - イロハモミジの葉の接触角：Wang ら, Water 15 (2023) — https://doi.org/10.3390/w15122152
-- 苔の群落による吸水：Pan ら, Nature Plants (2016)
-- 苔の群落による水の捕捉 — https://doi.org/10.1093/jxb/erac004
+- 苔による水の収集：Pan ら, "The upside-down water collection system of *Syntrichia caninervis*", Nature Plants 2, 16076 (2016) — https://doi.org/10.1038/nplants.2016.76
+- 雨滴が植物（苔を含む）に当たるときの力と葉の反応：Roth-Nebelsick ら, "When rain collides with plants — patterns and forces of drop impact and how leaves respond to them", J. Exp. Bot. 73 (2022) 1155–1175 — https://doi.org/10.1093/jxb/erac004
 
 ## ライセンス
 
