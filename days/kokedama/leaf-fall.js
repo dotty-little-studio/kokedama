@@ -181,7 +181,7 @@ export function makeLeafFall({ random,set }, camera, hanger, suspended, ball, ma
       (s.world.x-point.x)**2+(s.world.y-point.y)**2 < 0.26**2);
   }
 
-  function poseFlight(slot, age, launch, now) {
+  function poseFlight(slot, age, launch, now, air=poses[slot.id]) {
     const {id, seed, frequency, duration, blade:state} = slot, root = state.pivot.position;
     const unhook = rise(age/0.6), bankIn = rise((age-0.12)/0.63);
     // Follow the petiole during separation; take the release heading into
@@ -273,7 +273,6 @@ export function makeLeafFall({ random,set }, camera, hanger, suspended, ball, ma
     slot.margin = margin + slot.correction;
     invYaw.setFromAxisAngle(Y,-lastAngle);
     proj.copy(pivot).applyQuaternion(invYaw);
-    const air = poses[id];
     air.placement.set(proj.x,proj.y,proj.z,1);
     air.base.copy(pose.premultiply(invYaw)); air.tip.copy(tip.premultiply(invYaw));
     slot.world.copy(slot.center).applyQuaternion(pose).add(proj);
@@ -281,7 +280,7 @@ export function makeLeafFall({ random,set }, camera, hanger, suspended, ball, ma
   }
 
   const identity = new Quaternion();
-  function update(clock) {
+  function update(clock, epoch=0) {
     lastAngle = suspended.rotation.y;
     const live = slots.some(s=>s.born !== null || s.puffs.length);
     const now = live ? performance.now()/1000 : 0;
@@ -301,7 +300,7 @@ export function makeLeafFall({ random,set }, camera, hanger, suspended, ball, ma
         slot.puffs.length=0;
       } else if (age>=0) {
         slot.stage='flight'; visible++;
-        poseFlight(slot,age,manual ? slot.launch : TAU*(slot.start%10)/10,now);
+        poseFlight(slot,age,manual ? slot.launch : TAU*((slot.start+epoch)%10)/10,now);
       } else {
         slot.stage='attached'; visible++;
       }
@@ -315,5 +314,25 @@ export function makeLeafFall({ random,set }, camera, hanger, suspended, ball, ma
     const outside=solid.radius(p.y-r,p.y+r)+r+.002;
     if(radial<outside){p.x*=outside/radial;p.z*=outside/radial;}
   }
-  return {update,release,shake,stir,underFinger,slots,clearWater};
+  function reset(epoch) {
+    const outgoing=[];
+    for (const slot of slots) {
+      if (slot.stage==='flight') {
+        const launch=slot.born!==null ? slot.launch : TAU*((slot.start+epoch)%10)/10;
+        outgoing.push({...slot,launch,puffs:slot.puffs.slice(),world:slot.world.clone()});
+      }
+      slot.puffs.length=0;
+      slot.spent=false;
+      slot.born=null;
+    }
+    return (elapsed,now)=>{
+      for(const pose of maple.flightPoses)pose.placement.w=0;
+      for(const flight of outgoing){
+        const age=flight.age+elapsed;
+        if(age<flight.duration)poseFlight(flight,age,flight.launch,now,maple.flightPoses[flight.id]);
+      }
+      maple.fading.visible=maple.flightPoses.some(p=>p.placement.w>0);
+    };
+  }
+  return {update,release,shake,stir,underFinger,slots,clearWater,reset};
 }

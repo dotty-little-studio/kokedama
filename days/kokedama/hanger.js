@@ -113,6 +113,16 @@ export function makeHanger() {
     return elapsed;
   }
   return { group, velocity, grab, move, release, update,
+    reset() {
+      held = released = false;
+      rest();
+      group.position.set(0,0,0);
+      group.quaternion.identity();
+    },
+    settle(orientation) {
+      group.quaternion.copy(orientation);
+      group.position.copy(pivot).applyQuaternion(group.quaternion).negate().add(pivot);
+    },
     setCeiling(y) { pivot.y = y; },
     get held() { return held; },
     get active() { return held || released; },

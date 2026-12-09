@@ -21,6 +21,7 @@ export function makeLeafTouch({ canvas, set, uLoop }, camera, hanger, ball) {
   const facing = v3(), fold = new Quaternion(), roll = new Quaternion(), identity = new Quaternion();
   const demoPoint = new Vector2();
   const point = new Vector2(), previous = new Vector2();
+  let paused = false;
   let falling, brushTravel = 0, dragTravel = 0;
   let pointer = null, previousAt = -Infinity, lastHit = -Infinity, epoch = 0;
   const seconds = () => performance.now() / 1000;
@@ -134,7 +135,7 @@ export function makeLeafTouch({ canvas, set, uLoop }, camera, hanger, ball) {
     return Math.hypot(point.x - ballCenter.x, point.y - ballCenter.y) < 0.98;
   }
   function down(e) {
-    if (pointer !== null || e.button !== 0 || !locate(e)) return;
+    if (paused || pointer !== null || e.button !== 0 || !locate(e)) return;
     pointer = e.pointerId;
     if (e.isTrusted) canvas.setPointerCapture(pointer);
     const now = seconds(), onLeaf = falling.underFinger(point), hit=onLeaf ? -1 : pick(point,point);
@@ -150,7 +151,7 @@ export function makeLeafTouch({ canvas, set, uLoop }, camera, hanger, ball) {
     previousAt = now;
   }
   function move(e) {
-    if (pointer !== null && e.pointerId !== pointer) return;
+    if (paused || (pointer !== null && e.pointerId !== pointer)) return;
     if (e.pointerType === 'touch' && pointer === null) return;
     if (!locate(e)) return;
     const now = seconds();
@@ -267,5 +268,17 @@ export function makeLeafTouch({ canvas, set, uLoop }, camera, hanger, ball) {
     }
   }
 
-  return { update, register, leaves, get active(){return !demo && lastHit!==-Infinity;}, connect(controller) { falling = controller; } };
+  function pauseForGrowth(value) {
+    paused=value;
+    if (!paused) return;
+    if (pointer!==null && canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
+    pointer=null;
+    brushTravel=dragTravel=0;
+    lastShake=previousAt=lastHit=-Infinity;
+    for (const leaf of leaves) leaf.hit.set(-10,-10,0,1);
+    canvas.style.cursor='';
+    hanger.reset();
+  }
+
+  return { update, register, leaves, pauseForGrowth, get active(){return !demo && lastHit!==-Infinity;}, connect(controller) { falling = controller; } };
 }

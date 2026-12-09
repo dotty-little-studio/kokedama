@@ -494,7 +494,15 @@ export function createWater(ctx,world){
     if(key===0){
       const d=s.seat;d.primary??=point();d.primary.copy(p);d.primaryRadius=x;
     }
+    const previous=visible.length;
     const saved=part;part=key;lens(s.seat.id,p,n,x,y,z,shape,ownerPart,footprint);part=saved;
+    // A host that is rendered at a single instant can opt its attached
+    // lenses into that same pose. Never change the integration or contacts.
+    if(world.sharpContact && visible.length>previous){
+      const item=visible[previous];
+      item.site=world.sharpContact(s,key,shape);
+      item.sharp=Boolean(item.site);
+    }
   }
   let recordedInput;
   function shake(time){
@@ -549,7 +557,7 @@ export function createWater(ctx,world){
     });
     return bodies;
   });
-  return {mesh,exposureMesh:shutter?.mesh,update,shake,changedAt:motion.changedAt,invalidate:motion.reset,state:()=>{
+  return {mesh,lenses,exposureMesh:shutter?.mesh,update,shake,changedAt:motion.changedAt,invalidate:motion.reset,state:()=>{
     const result=current.map(s=>{
       const d=s.seat;
       return {id:d.id,kind:d.kind,leaf:d.leaf,contactAngle:physics.contactAngle,segments:physics.segments,metres,r:d.primaryRadius??0,

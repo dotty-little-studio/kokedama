@@ -20,6 +20,7 @@ function capture(frame,visible,time){
     let pose=frame.values.get(lens.key);
     if(!pose){pose={matrix:new Matrix4(),position:new Vector3(),rotation:new Quaternion(),scale:new Vector3()};frame.values.set(lens.key,pose);}
     pose.matrix.copy(lens.matrix);pose.shape=lens.shape;pose.footprint=lens.footprint;
+    pose.sharp=lens.sharp;
     pose.position.copy(lens.p);pose.rotation.copy(lens.rotation);pose.scale.copy(lens.scale);
   }
 }
@@ -215,6 +216,9 @@ export function waterShutter(ctx,camera,occluder,optics,geometry,capacity,materi
     for(const frame of sequence)for(const key of frame.keys)keys.add(key);
     let used=0,requested=0;
     for(const key of keys){
+      // A sharp host only exists at shutter close in the depth buffer.
+      // Earlier copies of its attached water would float beside that host.
+      if(read(sequence[sequence.length-1],key)?.sharp)continue;
       let distancePx=0,peak=0,transition=false;
       for(let i=1;i<sequence.length;i++){
         const a=sequence[i-1],b=sequence[i],span=b.time-a.time;

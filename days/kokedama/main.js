@@ -13,6 +13,7 @@ import { makeMossBall } from './moss.js';
 import { makeLeafTouch } from './leaf-touch.js';
 import { makeLeafFall } from './leaf-fall.js';
 import { makeDew } from './dew.js';
+import { makeRegrowth } from './regrow.js';
 import { minimumCeiling, makeHanger } from './hanger.js';
 
 function studioBackdrop({ THREE, noise, random }) {
@@ -123,7 +124,8 @@ run(ctx => {
   const hanger = makeHanger();
   const touch = makeLeafTouch(ctx, camera, hanger, ball);
   const maple = makeMaple({ ...workshop, touch });
-  const { tree, blades, canopy } = maple;
+  const { tree, blades, canopy, fading } = maple;
+  const fade = uniform(0);
   suspended.add(ball, tree);
   const peat = ball.getObjectByName('Peat').geometry.getAttribute('position');
   const seat = ball.position.y + ball.scale.y * peat.getY(0);
@@ -149,10 +151,10 @@ run(ctx => {
   suspended.traverse(mesh => {
     if (mesh.isMesh) {
       mesh.receiveShadow = true;
-      mesh.material.outputNode = vec4(output.rgb.add(air(positionWorld)), mesh === canopy ? 0.14 : 1);
+      mesh.material.outputNode = vec4(output.rgb.add(air(positionWorld)), mesh === fading ? fade : mesh === canopy ? 0.14 : 1);
     }
   });
-  tree.traverse(mesh => { if (mesh.isMesh) mesh.castShadow = true; });
+  tree.traverse(mesh => { if (mesh.isMesh) mesh.castShadow = mesh !== fading; });
   key.position.copy(sunPosition);
   const daylight = makeWindow(key), opening = daylight.opening;
   key.castShadow = true;
@@ -173,8 +175,11 @@ run(ctx => {
   const compile = ctx.renderer.compileAsync;
   ctx.renderer.compileAsync = async function(...args) {
     this.compileAsync = compile;
+    // Compile the outgoing pass with the rest of the plant. A first press
+    // should spend its first frames fading the leaves, not compiling them.
+    fading.visible=Number(ctx.set.demo)!==1;
     try { return await compile.apply(this,args); }
-    finally { await room.baked; }
+    finally { fading.visible=false; await room.baked; }
   };
   const falling = makeLeafFall(ctx,camera,hanger,suspended,ball,maple,touch.leaves);
   const windowShadow = Fn(([shadow]) => shadow.mul(opening));
@@ -187,6 +192,9 @@ run(ctx => {
     .mul(attribute('fiberLight','float').mul(0.75).add(0.25)));
   for (const mesh of ball.children) mesh.material.receivedShadowNode = filteredKey;
   const optics = filmResolve(ctx, scene);
+  // Flush the moss bundle before this translucent layer depth-tests. If
+  // the dust sorts behind the falling leaves it cannot do this for us.
+  fading.onBeforeRender=optics.finishOpaque;
   const dew=makeDew(ctx,{maple,ball,cord,suspended,falling,camera,background:scene.background,opening,optics});
   if(dew){scene.add(dew.mesh);dust.onBeforeRender=optics.finishOpaque;dew.mesh.onBeforeRender=optics.finishOpaque;}
   if(dew?.exposureMesh)scene.add(dew.exposureMesh);
@@ -194,6 +202,8 @@ run(ctx => {
     const water=dew?.shake(now)??0;
     return falling.shake(now)+water;
   }});
+  const growth=makeRegrowth(ctx,maple,falling,touch,hanger,dew,fade);
+  let season=0;
   function posePlant(clock){
     const a=fold(uLoop.value)*TAU;
     suspended.rotation.y=a;
@@ -203,12 +213,13 @@ run(ctx => {
       blades[i].rotation.z=0.018*(Math.sin(a+phase)-Math.sin(phase));
     }
     touch.update(clock);
-    falling.update(clock);
+    growth.settleSwing();
+    falling.update(clock,growth.epoch);
   }
   return {
     camera, scene, target: v3(),
     state() {
-      return { clock:ctx.clock,dew:dew?.state()??[],
+      return { clock:ctx.clock,season,regrowing:growth.active,dew:dew?.state()??[],
         leaves:falling.slots.map(s=>({id:s.id, stage:s.stage, age:s.age, start:s.start, duration:s.duration, picked:s.spent || s.born!==null,
         center:s.stage === 'flight' ? s.world.toArray() : null, radius:s.radius,
         clearance:s.margin, correction:s.correction})) };
@@ -234,9 +245,12 @@ run(ctx => {
     },
     update(t) {
       ctx.renderer.setRenderTarget(optics.plate);
-      if(dew)dew.update(ctx.clock,posePlant,touch.active || hanger.active ||
-        falling.slots.some(s=>s.born!==null || s.puffs.length));
-      else posePlant(ctx.clock);
+      season=growth.beginFrame();
+      if(dew)dew.update(season,posePlant,touch.active || hanger.active ||
+        falling.slots.some(s=>s.born!==null || s.puffs.length),growth.epoch);
+      else posePlant(season);
+      growth.finishFrame();
+      dew?.fit();
       room.updatePose(suspended);
     },
   };

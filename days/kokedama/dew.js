@@ -1,4 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu';
+import { fitLeafContacts, sharpContact, address } from './leaf-contact.js';
 import { createWater } from '../../shared/water/water.js';
 import { toSun } from './window-light.js';
 import {plantShakes, physics, capVolume, capRadius, waterTime } from './water-motion.js';
@@ -20,7 +21,7 @@ function leafSeat(parts,id,lobe,f,across,hanging=false) {
   const at=vertex(index),normal=point().fromBufferAttribute(attrs.normal,index).normalize();
   const mid=i=>vertex(i*widths+(widths-1)/2);
   const out=mid(Math.min(last,row+1)).sub(mid(Math.max(first,row-2))).normalize();
-  const seat={kind:'leaf',leaf:id,at,normal,out,flex:attrs.flex.getX(index),hanging};
+  const seat={kind:'leaf',leaf:id,lobe,at,normal,out,flex:attrs.flex.getX(index),hanging};
   if(hanging)return seat;
   // Travel across the actual lobe or along its midrib to the terminal tooth.
   const sample=i=>({at:vertex(i),normal:point().fromBufferAttribute(attrs.normal,i).normalize(),flex:attrs.flex.getX(i)});
@@ -211,6 +212,45 @@ function dewCount(set) {
   return Math.round(24*Math.max(0,Math.min(2,Number.isFinite(amount)?amount:1)));
 }
 
+// Keep the camera shutter seekable across gestures. Only the water solver
+// switches to hand time. A new season can then reuse the original GPU passes
+// and the seats which have already passed the initial clearance check.
+function plantClock() {
+  let motor, restart, live=false, end=0, wall=0, elapsed=0, sample=0;
+  return {
+    physics:{...physics, waterMotion(drops,options) {
+      // The seats are shared by successive runs. Avoid relocating a valid
+      // seat just because the user happened to reset mid-swing.
+      let seeded=false;
+      function prepareSeeds(states) {
+        if(seeded)return;
+        options.prepareSeeds(states);
+        seeded=true;
+      }
+      const start=()=>physics.waterMotion(drops,{...options,prepareSeeds,inputTime:()=>sample});
+      motor=start();
+      restart=()=>{ motor=start(); live=false; };
+      return {
+        update(t,pose) {
+          if(live)sample=wall-Math.min(elapsed,Math.max(0,end-t));
+          return motor.update(t,pose,live);
+        },
+        shake:()=>motor.shake(),
+        reset:()=>motor.reset(),
+        changedAt:t=>motor.changedAt(t),
+        replay:input=>motor.replay(input)
+      };
+    }},
+    frame(t,interactive) {
+      if(!live && !interactive)return;
+      const now=performance.now()/1000;
+      elapsed=live ? now-wall : 0;
+      end=t;wall=now;live=true;
+    },
+    reset(){ restart(); }
+  };
+}
+
 export function makeDew(ctx,{maple,ball,cord,suspended,falling,camera,background,opening,optics}) {
   const count=dewCount(ctx.set);
   if(!count)return null;
@@ -236,13 +276,7 @@ export function makeDew(ctx,{maple,ball,cord,suspended,falling,camera,background
     out.x+=placement.x;out.y+=placement.y;out.z+=placement.z;return out.applyMatrix4(suspended.matrixWorld);
   }
   function anchor(d,edge,f,out,surfaceNormal){
-    at.copy(d.at);n.copy(d.normal);let flex=d.flex;
-    if(edge&&f>0){
-      const len=edge.length*f,chain=edge.chain;
-      let i=1;while(i+1<chain.length && chain[i].length<len)i++;
-      const a=chain[i-1],b=chain[i],u=(len-(a.length??0))/(b.length-(a.length??0));
-      at.lerpVectors(a.at,b.at,u);n.lerpVectors(a.normal,b.normal,u).normalize();flex=a.flex+(b.flex-a.flex)*u;
-    }
+    const flex=address(d,edge,f,at,n);
     if(d.leaf!==undefined){
       if(!poses[d.leaf].placement.w)return false;
       posePoint(d.leaf,at,flex,out);surfaceNormal.copy(n).applyQuaternion(rotation).transformDirection(suspended.matrixWorld);
@@ -331,6 +365,7 @@ export function makeDew(ctx,{maple,ball,cord,suspended,falling,camera,background
     else Object.assign(d,lowStalk(maple.parts,(attempt%9+1)/11));
     return true;
   }
+  let epoch=0;
   function framePose(posePlant){
     let posedTime=NaN;
     return time=>{
@@ -340,15 +375,16 @@ export function makeDew(ctx,{maple,ball,cord,suspended,falling,camera,background
         return;
       }
       posedTime=time;
-      ctx.uLoop.value=((time%10)+10)%10/10;posePlant(time);
+      ctx.uLoop.value=(((time+epoch)%10)+10)%10/10;posePlant(time);
       suspended.updateWorldMatrix(true,false);
       for(const host of [maple.tree,ball,cord])host.updateWorldMatrix(false,false);
       inverseSupport.copy(suspended.matrixWorld).invert();
       for(let i=0;i<poses.length;i++)unloadedTips[i].copy(poses[i].tip);
     };
   }
+  const clock=plantClock();
   const water=createWater(ctx,{
-    physics,drops,camera,optics,anchor,retainedSeats,relocate,framePose,
+    physics:clock.physics,drops,camera,optics,sharpContact,anchor,retainedSeats,relocate,framePose,
     light:{background,opening,toSun,revealPoint:[-1.90,.65,1.58],sunColor:[1,.838799,.672443],
       revealColor:[1,.82,.60],highlightColor:[1,.85,.63],irradiance:118,nearDistance:.048,farDistance:1.78},
     inputTime:()=>performance.now()/1000,
@@ -359,5 +395,48 @@ export function makeDew(ctx,{maple,ball,cord,suspended,falling,camera,background
     occluder(center){center.setFromMatrixPosition(ball.matrixWorld);return .79*ball.scale.y;},
     afterPose:(states,time)=>wetMoss.update(states,time)
   });
-  return water;
+  // Follow the same contact vertex and flex as the blade shader. A cap
+  // turns with the folded surface, a pendant keeps pointing down. Both
+  // water passes read this same instance buffer before the GPU upload.
+  const seat=point(),node=point(),offset=point(),folded=point();
+  const world=new Quaternion(),delta=new Quaternion(),inverse=new Quaternion();
+  const lensMatrix=new Matrix4(),scale=point();
+  function grow(ids,charts) {
+    const mesh=water.mesh, centers=mesh.geometry.getAttribute('waterCenter');
+    suspended.getWorldQuaternion(world);
+    for(const [i,lens] of mesh.userData.liquid.entries()){
+      const drop=drops[lens.id],id=drop.leaf;
+      if(!ids.includes(id))continue;
+      const {origin,side,positive,negative}=charts[id];
+      const size=poses[id].placement.w;
+      if(size===1)continue;
+      node.copy(maple.parts[id].pivot.position).applyMatrix4(suspended.matrixWorld);
+      posePoint(id,drop.at,drop.flex,seat);
+      offset.subVectors(lens.p,seat);
+      delta.identity();
+      if(drop.kind==='leaf'){
+        folded.subVectors(drop.at,origin);
+        const hinge=folded.dot(side)>0?positive:negative;
+        posePoint(id,folded.applyQuaternion(hinge).add(origin),drop.flex,seat);
+        if(!drop.hanging){
+          inverse.copy(world).multiply(rotation);
+          delta.copy(inverse).multiply(hinge).multiply(inverse.invert());
+          offset.applyQuaternion(delta);
+        }
+      }
+      seat.add(offset).sub(node).multiplyScalar(size).add(node);
+      lensMatrix.makeRotationFromQuaternion(delta).multiply(lens.matrix)
+        .scale(scale.setScalar(size)).setPosition(seat);
+      mesh.setMatrixAt(i,lensMatrix);
+      centers.setXYZ(i,seat.x,seat.y,seat.z);
+    }
+  }
+  return {
+    ...water,grow,reset:clock.reset,fit:fitLeafContacts(maple,posePoint,water),
+    update(time,pose,interactive,offset) {
+      epoch=offset;
+      clock.frame(time,interactive);
+      water.update(time,pose);
+    }
+  };
 }

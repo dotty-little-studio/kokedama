@@ -377,36 +377,9 @@ function joinPetiole(part, stalk, id) {
   part.pivot.updateMatrix();
 }
 
-function makeCanopy(ctx, parts, petioles) {
-  const atlas = document.createElement('canvas');
-  const pad = 4, widths = [0,0], heights = [];
-  parts.forEach(({canvas},i) => {
-    const col = i%2, row = Math.floor(i/2);
-    widths[col] = Math.max(widths[col],canvas.width + 2*pad);
-    heights[row] = Math.max(heights[row] || 0,canvas.height + 2*pad);
-  });
-  atlas.width = widths[0]+widths[1];
-  atlas.height = heights.reduce((a,b)=>a+b,0);
-  const pen = atlas.getContext('2d');
-  parts.forEach(({canvas,geometry},i) => {
-    const x = pad + (i%2 ? widths[0] : 0);
-    const y = pad + heights.slice(0,Math.floor(i/2)).reduce((a,b)=>a+b,0);
-    pen.drawImage(canvas,x,y);
-    const uv = geometry.attributes.uv;
-    for (let v=0; v<uv.count; v++) {
-      uv.setXY(v,(x+uv.getX(v)*canvas.width)/atlas.width,1-(y+(1-uv.getY(v))*canvas.height)/atlas.height);
-    }
-    geometry.setAttribute('bladeID',new THREE.BufferAttribute(new Float32Array(uv.count).fill(i),1));
-  });
-  const map = new THREE.CanvasTexture(atlas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
+function leafLayer(ctx, parts, map, folds) {
   const mat = new LeafMaterial({ side:THREE.DoubleSide, roughness:0.77 });
   const id = uint(attribute('bladeID','float'));
-  for (const bud of lateralBuds) parts.push(makeSmallBlade(parts,bud,parts.length));
-  parts.forEach((part,id)=>joinPetiole(part,petioles[id],id));
-  ctx.touch.register(parts);
-  // One pose per leaf, from the stalk socket through flight. No spare copy.
   const all = parts.map(() => ({ placement:new THREE.Vector4(0,0,0,1),
     base:new THREE.Vector4(0,0,0,1), tip:new THREE.Vector4(0,0,0,1) }));
   // Both the shadow and beauty passes read the same nine leaf records. One
@@ -422,7 +395,19 @@ function makeCanopy(ctx, parts, petioles) {
   const orientation = mix(rest, tips, flex.clamp()).normalize().toVar();
   const orient = Fn(([q, p]) => p.add(q.xyz.cross(q.xyz.cross(p).add(p.mul(q.w))).mul(2)))
     .setLayout({name: 'orientMaple', type: 'vec3', inputs: [{name:'q',type:'vec4'},{name:'p',type:'vec3'}]});
-  const normal = transformNormalToView(orient(orientation, normalGeometry)).toVarying().normalize();
+  // The midrib is a hinge. Turn the two sides toward each other while
+  // keeping the petiole fixed. The same position node drives the shadows.
+  let surface=positionGeometry, surfaceNormal=normalGeometry;
+  if(folds){
+    const chart=uniformArray(folds.flatMap(f=>[f.origin,f.side,f.turn]),'vec4');
+    const k=id.mul(uint(3)),axis=chart.element(k),side=chart.element(k.add(uint(1)));
+    const q=chart.element(k.add(uint(2))), local=positionGeometry.sub(axis.xyz);
+    const rotation=vec4(q.xyz.mul(local.dot(side.xyz).sign()),q.w);
+    const folding=axis.w.greaterThan(0).and(attribute('stalk','float').equal(0));
+    surface=folding.select(orient(rotation,local).add(axis.xyz),positionGeometry);
+    surfaceNormal=folding.select(orient(rotation,normalGeometry),normalGeometry);
+  }
+  const normal = transformNormalToView(orient(orientation, surfaceNormal)).toVarying().normalize();
   const sheetNormal = normal.mul(normal.dot(positionViewDirection).sign());
   mat.sheetNormal = sheetNormal;
   const stalkSkin=attribute('stalk','float'), stalk=stalkSkin.min(1).toVarying();
@@ -461,8 +446,41 @@ function makeCanopy(ctx, parts, petioles) {
   mat.roomTransmission=mix(mat.diffuseTransmission,pigment.rgb.sqrt().mul(.32),stalk);
   mat.castShadowNode = vec4(mat.diffuseTransmission.min(1), 1);
   const bend = sin(cycles(ctx.uLoop,2).add(phase)).sub(sin(phase)).mul(flex.pow(1.6)).mul(0.019);
-  mat.positionNode = orient(orientation, positionGeometry.add(vec3(0,bend.mul(0.16),bend)))
+  mat.positionNode = orient(orientation, surface.add(vec3(0,bend.mul(0.16),bend)))
     .mul(placement.w).add(placement.xyz);
+  return {material:mat, poses:all};
+}
+
+function makeCanopy(ctx, parts, petioles) {
+  const atlas = document.createElement('canvas');
+  const pad = 4, widths = [0,0], heights = [];
+  parts.forEach(({canvas},i) => {
+    const col = i%2, row = Math.floor(i/2);
+    widths[col] = Math.max(widths[col],canvas.width + 2*pad);
+    heights[row] = Math.max(heights[row] || 0,canvas.height + 2*pad);
+  });
+  atlas.width = widths[0]+widths[1];
+  atlas.height = heights.reduce((a,b)=>a+b,0);
+  const pen = atlas.getContext('2d');
+  parts.forEach(({canvas,geometry},i) => {
+    const x = pad + (i%2 ? widths[0] : 0);
+    const y = pad + heights.slice(0,Math.floor(i/2)).reduce((a,b)=>a+b,0);
+    pen.drawImage(canvas,x,y);
+    const uv = geometry.attributes.uv;
+    for (let v=0; v<uv.count; v++) {
+      uv.setXY(v,(x+uv.getX(v)*canvas.width)/atlas.width,1-(y+(1-uv.getY(v))*canvas.height)/atlas.height);
+    }
+    geometry.setAttribute('bladeID',new THREE.BufferAttribute(new Float32Array(uv.count).fill(i),1));
+  });
+  const map = new THREE.CanvasTexture(atlas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  for (const bud of lateralBuds) parts.push(makeSmallBlade(parts,bud,parts.length));
+  parts.forEach((part,id)=>joinPetiole(part,petioles[id],id));
+  ctx.touch.register(parts);
+  const folds=parts.map(()=>({origin:new THREE.Vector4(0,0,0,0),
+    side:new THREE.Vector4(),turn:new THREE.Vector4(0,0,0,1)}));
+  const {material:mat,poses}=leafLayer(ctx,parts,map,folds);
   const merged = new THREE.BufferGeometry();
   const vertices = parts.reduce((sum,p)=>sum+p.geometry.attributes.position.count,0);
 
@@ -502,7 +520,25 @@ function makeCanopy(ctx, parts, petioles) {
     radius = Math.max(radius, pivot.position.distanceTo(center) + span);
   }
   mesh.geometry.boundingSphere = new THREE.Sphere(center, radius);
-  return {canopy:mesh, poses:all};
+  // The outgoing blades need independent transforms while their buds open.
+  // Both layers use the same atlas, tissue lighting and petiole chart.
+  const flight=leafLayer(ctx,parts,map);
+  const fading=new THREE.Mesh(merged,flight.material);
+  fading.name='Departing maple leaves';
+  fading.frustumCulled=false;
+  fading.visible=false;
+  fading.material.transparent=true;
+  fading.material.forceSinglePass=true;
+  fading.material.depthWrite=false;
+  // The film uses alpha as a pigment tag (0.14 for maple). Blend that
+  // tag at the same coverage as RGB so a red leaf cannot flash pink.
+  fading.material.blending=THREE.CustomBlending;
+  fading.material.blendSrc=THREE.SrcAlphaFactor;
+  fading.material.blendDst=THREE.OneMinusSrcAlphaFactor;
+  fading.material.blendSrcAlpha=THREE.ConstantAlphaFactor;
+  fading.material.blendDstAlpha=THREE.OneMinusSrcAlphaFactor;
+  fading.material.blendAlpha=.14;
+  return {canopy:mesh,poses,folds,fading,flightPoses:flight.poses};
 }
 
 export function makeMaple(ctx) {
@@ -634,7 +670,7 @@ export function makeMaple(ctx) {
   material.normalNode = relief(bark.mul(0.0014));
   tree.add(batch.mesh(material), stalks.mesh(new THREE.MeshStandardNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.58 })));
   const parts = leaves.map((s, i) => makeLeaf(s, ctx, 0.87 + i * 1.21));
-  const {canopy,poses} = makeCanopy(ctx,parts,petioles), blades = parts.map(p=>p.pivot);
-  tree.add(canopy,...blades);
-  return { tree, blades, canopy, parts, poses };
+  const layers = makeCanopy(ctx,parts,petioles), blades = parts.map(p=>p.pivot);
+  tree.add(layers.canopy,...blades,layers.fading);
+  return { tree, blades, parts, ...layers };
 }
