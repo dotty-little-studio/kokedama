@@ -51,7 +51,8 @@ export async function run(sketch, { loop = 10, fps = 30, background = '#000', se
   // 見て触るときはピクセル比を 1.5 までにする（2 だと画素が 1.8 倍になり、スマホで重い）。撮影・録画は ?size で 1
   renderer.setPixelRatio(Number(params.get('dpr') ?? (size ? 1 : Math.min(devicePixelRatio, 1.5))));
   const backend = renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl';
-  renderer.onDeviceLost = (info) => pushError(`GPU device lost: ${info?.message ?? ''}`);
+  // GPU が落ちたら、ページの代わりの動画（index.html の art-fallback）に知らせる
+  renderer.onDeviceLost = (info) => { pushError(`GPU device lost: ${info?.message ?? ''}`); dispatchEvent(new Event('art-lost')); };
 
   const uLoop = uniform(0); // ループの位相 0〜1。シェーダーの時計はこれだけを使う
   const random = mulberry32(Number(params.get('seed') ?? set.seed ?? seed));

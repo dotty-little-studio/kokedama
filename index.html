@@ -5,10 +5,51 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>kokedama</title>
     <link rel="icon" href="data:," />
-    <style>html,body{background:#130f0a}.source-link{z-index:2;left:calc(16px + env(safe-area-inset-left));bottom:calc(16px + env(safe-area-inset-bottom));color:#a8977f;opacity:.75;align-items:center;min-height:44px;padding:0 4px;font:400 13px/1.2 system-ui,sans-serif;text-decoration:none;transition:opacity .2s,color .2s;display:inline-flex;position:fixed}.source-link:hover,.source-link:focus-visible{opacity:1;color:#d7c7af}.source-link:focus-visible{outline-offset:2px;outline:2px solid #f5d69f}.capture .source-link{display:none}</style>
+    <style>html,body{background:#130f0a}.source-link{z-index:30;left:calc(16px + env(safe-area-inset-left));bottom:calc(16px + env(safe-area-inset-bottom));color:#a8977f;opacity:.75;align-items:center;min-height:44px;padding:0 4px;font:400 13px/1.2 system-ui,sans-serif;text-decoration:none;transition:opacity .2s,color .2s;display:inline-flex;position:fixed}.source-link:hover,.source-link:focus-visible{opacity:1;color:#d7c7af}.source-link:focus-visible{outline-offset:2px;outline:2px solid #f5d69f}.art-fallback{z-index:20;background:#130f0a;flex-direction:column;justify-content:center;align-items:center;gap:14px;display:flex;position:fixed;inset:0}.art-fallback video{aspect-ratio:1;width:min(100vw,100vh - 96px);display:block}.art-fallback p{color:#a8977f;text-align:center;margin:0;padding:0 20px;font:400 13px/1.4 system-ui,sans-serif}.capture .source-link{display:none}</style>
     <!-- Stills and recordings (?size or ?t) leave the link out. -->
     <script>{ const q = new URLSearchParams(location.search); if (q.has('size') || q.has('t')) document.documentElement.classList.add('capture'); }</script>
-    <script type="module" crossorigin src="./assets/index-pV7ApPhj.js"></script>
+    <!-- If the piece can't run here (no WebGPU or WebGL 2, an error or a lost GPU before it starts,
+         or nothing drawn 10 s after the page loads), play the recording instead. Old-browser syntax on purpose. -->
+    <script>
+      (function () {
+        var q = new URLSearchParams(location.search);
+        if (q.has('size') || q.has('t')) return;
+        var shown = false;
+        function running() { var a = window.__art; return !!(a && a.ready && a.frame > 0); }
+        function show() {
+          if (shown || !document.body) return;
+          shown = true;
+          try { if (window.__art) window.__art.pause(); } catch (e) {}
+          var c = document.querySelector('canvas');
+          if (c) c.style.display = 'none';
+          var d = document.createElement('div');
+          d.className = 'art-fallback';
+          d.innerHTML = '<video src="./media/demo.mp4" autoplay muted loop playsinline></video>' +
+            '<p>Your browser can\u2019t run this live, so here\u2019s a recording.</p>';
+          document.body.appendChild(d);
+          var v = d.querySelector('video');
+          v.muted = true;
+          var p = v.play();
+          if (p && p.catch) p.catch(function () {});
+        }
+        function early() { if (!running()) show(); }
+        addEventListener('error', early);
+        addEventListener('unhandledrejection', early);
+        addEventListener('art-lost', show);
+        document.addEventListener('webglcontextlost', show, true);
+        function check() {
+          var gl = null;
+          try { gl = document.createElement('canvas').getContext('webgl2'); } catch (e) {}
+          if (!navigator.gpu && !gl) { show(); return; }
+          var lose = gl && gl.getExtension('WEBGL_lose_context');
+          if (lose) lose.loseContext();
+          addEventListener('load', function () { setTimeout(early, 10000); });
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', check);
+        else check();
+      })();
+    </script>
+    <script type="module" crossorigin src="./assets/index-DyP4D8PJ.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-CbhkBBCX.css">
   </head>
   <body>
