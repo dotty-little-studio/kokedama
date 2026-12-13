@@ -92,12 +92,15 @@ shared/           Dotty Daily 共通のモジュール: 時間とループのユ
                   water/（動く面の上の水滴。この作品で作成）
 index.html, loading.js, assets/   ビルド済みのファイル
 licenses/         サードパーティーのライセンス
-media/            プレビュー GIF
+media/            プレビュー GIF と、ブラウザで動かせないときにページで流す録画
+process/          制作の記録: 27 回の一覧と、そのうち 3 回の指示と報告の全文（英語）
 ```
 
 ## 作者
 
 Dotty（[@dotty_yoso_neko](https://x.com/dotty_yoso_neko)）。コンセプトアートは GPT Image 2 で作成し、それをもとに GPT-6.2 Astra がコードを書きました。ディレクションとレビューは Claude Code で行っています。
+
+制作の記録は [process/](process/) にあります（英語）。27 回の作り直しの一覧と、そのうち 3 回の指示と報告の全文を載せています。
 
 ## クレジット
 

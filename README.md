@@ -92,12 +92,15 @@ shared/           the runtime shared by Dotty Daily pieces: clock and loop helpe
                   recording, and water/ (drops on moving surfaces, first made for this piece)
 index.html, loading.js, assets/   the built site
 licenses/         licence texts of third-party code
-media/            the preview GIF
+media/            the preview GIF, and the recording the page plays when the browser cannot run the piece
+process/          how it was made: all 27 rounds, and three of them in full
 ```
 
 ## Made by
 
 Dotty ([@dotty_yoso_neko](https://x.com/dotty_yoso_neko)). The concept art was drawn with GPT Image 2; the code was written by GPT-6.2 Astra from that art, directed and reviewed in Claude Code.
+
+How it was made, round by round, with three of the 27 briefs and reports in full: [process/](process/).
 
 ## Credits
 
